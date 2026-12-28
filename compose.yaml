@@ -1,0 +1,50 @@
+name: voltcampus
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: campus
+      POSTGRES_DB: campus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_demo}
+    volumes:
+      - campus-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campus -d campus"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  iot:
+    build: ./iot
+    restart: unless-stopped
+  prediction:
+    build: ./prediction
+    environment:
+      CAMPUS_TZ: Europe/Paris
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/campus
+      SPRING_DATASOURCE_USERNAME: campus
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-campus_demo}
+      IOT_URL: http://iot:8090
+      PREDICTION_URL: http://prediction:8000
+      SEED_HISTORY: ${SEED_HISTORY:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+      iot:
+        condition: service_started
+      prediction:
+        condition: service_started
+    restart: unless-stopped
+  frontend:
+    build: ./frontend
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-4200}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+volumes:
+  campus-data:

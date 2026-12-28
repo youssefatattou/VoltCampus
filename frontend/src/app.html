@@ -1,0 +1,277 @@
+<header class="header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#accueil"><img src="mark.svg" width="37" height="37" alt="">Volt<span>Campus</span></a>
+    <nav aria-label="Navigation principale">
+      @for (tab of tabs; track tab.id) {
+        <a [href]="'#'+tab.id" [attr.aria-current]="page()===tab.id?'page':null">
+          <lucide-icon [name]="tab.icon" [size]="17"></lucide-icon>{{tab.name}}
+        </a>
+      }
+    </nav>
+    <div class="site"><lucide-icon name="building-2" [size]="17"/>Bâtiment A</div>
+    <span class="live" [class.off]="disconnected() || !online().length"><i></i>{{disconnected()?'Hors ligne':online().length?'En direct':'Connexion'}}</span>
+  </div>
+</header>
+<main class="wrap">
+  <section class="headline">
+    <div>
+      <h1>{{title()}}</h1>
+      <div class="meta">
+        <lucide-icon name="calendar-days" [size]="15"/><span class="day">{{day()}}</span>
+        @if(dashboard(); as d) {<span class="dot">·</span><span>Mis à jour à {{time(d.at,true)}}</span>}
+      </div>
+    </div>
+    @if(page()!=='reglages'){
+      <div class="actions">
+        <button class="btn refresh" (click)="reload(true)" aria-label="Actualiser" title="Actualiser" [disabled]="refreshing()">
+          <lucide-icon name="refresh-cw" [class.spin]="refreshing()" [size]="17"/>
+        </button>
+        <button class="btn primary" (click)="exportCsv()" [disabled]="page()==='salles'?!filtered().length:!history().length">
+          <lucide-icon name="arrow-down-to-line" [size]="17"/>Exporter <span class="optional">CSV</span>
+        </button>
+      </div>
+    }
+  </section>
+
+  @if(disconnected()) {
+    <div class="warning" role="alert"><lucide-icon name="circle-alert" [size]="18"/>
+      Serveur indisponible. Les mesures peuvent être anciennes. Nouvelle tentative dans quelques secondes.
+    </div>
+  } @else if(loading()) {
+    <div class="card empty">Connexion au bâtiment…</div>
+  }
+  @if(dashboard();as d) {
+    @if(online().length < 10) {
+      <div class="warning"><lucide-icon name="info" [size]="18"/>
+        {{online().length}} salles sur 10 en ligne. Les indicateurs instantanés couvrent les salles connectées.
+      </div>
+    }
+    @if(page()==='accueil') {
+      <div class="kpis">
+        <div class="card kpi green">
+          <div class="tile"><lucide-icon name="zap" [size]="22"/></div>
+          <div><h3>Puissance actuelle</h3><strong>{{online().length ? fmt(power()/1000,2) : '—'}} <small>kW</small></strong></div>
+        </div>
+        <div class="card kpi violet" [class.high]="d.forecast && d.forecast.powerW>d.settings.peakW">
+          <div class="tile"><lucide-icon name="chart-no-axes-combined" [size]="22"/></div>
+          <div><h3>Prévision à 1 h</h3><strong>{{d.forecast ? fmt(d.forecast.powerW/1000,2) : '—'}} <small>kW</small></strong></div>
+        </div>
+        <div class="card kpi blue">
+          <div class="tile"><lucide-icon name="users" [size]="22"/></div>
+          <div><h3>Salles occupées</h3><strong>{{online().length?occupied():'—'}} <small>/ {{online().length}}</small></strong></div>
+        </div>
+        <div class="card kpi amber">
+          <div class="tile"><lucide-icon name="thermometer" [size]="22"/></div>
+          <div><h3>Température moyenne</h3><strong>{{online().length ? fmt(temperature()) : '—'}} <small>°C</small></strong></div>
+        </div>
+      </div>
+      @if(d.forecast && d.forecast.powerW>d.settings.peakW) {
+        <div class="warning"><lucide-icon name="circle-alert" [size]="18"/>
+          Pic prévu au-dessus de {{fmt(d.settings.peakW/1000,2)}} kW.
+          {{deferrals() ? 'Climatisation différée dans '+deferrals()+(deferrals()===1?' salle.':' salles.') : 'Le report dépend de la température des salles et du mode de commande.'}}
+          <a href="#reglages">Voir les seuils</a>
+        </div>
+      }
+    }
+    @if(page()==='accueil' || page()==='historique'){
+      <div class="visuals" [class.expanded]="page()==='historique'">
+        <section class="card chart">
+          <div class="section-head">
+            <h2>Puissance électrique <small>(kW)</small></h2>
+            <div class="segments" aria-label="Période d’affichage">
+              @for(h of page()==='accueil'?[1,6,12,24]:[1,6,12,24,168];track h) {
+                <button [attr.aria-pressed]="period()===h" (click)="changePeriod(h)">{{h===168?'7 j':h+' h'}}</button>
+              }
+            </div>
+          </div>
+          <div class="legend">
+            <span><i class="stroke"></i>Puissance mesurée</span>
+            @if(!roomId()){<span><i class="stroke threshold"></i>Seuil de {{fmt(d.settings.peakW/1000,d.settings.peakW%1000===0?0:2)}} kW</span>}
+            @if(page()==='historique'){
+              <label class="select">
+                <select aria-label="Périmètre de l’historique" [value]="roomId()" (change)="changePeriod(period(),+$any($event.target).value)">
+                  <option value="0">Bâtiment A</option>
+                  @for (r of all(); track r.id) {<option [value]="r.id">Salle {{num(r.id)}}</option>}
+                </select><lucide-icon name="chevron-down" [size]="15"/>
+              </label>
+            }
+          </div>
+          @if (historyError()) {<div class="graph-empty">Impossible de récupérer l’historique.</div>}
+          @else {
+            <power-chart [points]="history()" [end]="d.at" [peak]="roomId()?0:d.settings.peakW" [hours]="period()" [seededUntil]="d.seededUntil"/>
+          }
+        </section>
+        @if(page()==='accueil') {
+          <section class="card plan">
+            <div class="section-head">
+              <h2>Plan du bâtiment</h2><a class="link" href="#salles">Voir les salles <lucide-icon name="arrow-right" [size]="15"/></a>
+            </div>
+            <div class="legend">
+              <span><i class="square"></i>Occupée</span>
+              <span><i class="square free"></i>Libre</span>
+              @if(online().length<10){<span><i class="square offline"></i>Hors ligne</span>}
+            </div>
+            <div class="blueprint">
+              <div class="floor">
+                @for(id of [1,2,3,4,5,6,7,8,9,10]; track id){
+                  @if(id===6){
+                    <div class="corridor" aria-hidden="true"><i class="stairs"></i><b></b><i class="stairs"></i></div>
+                  }
+                  @let r = all()[id-1];
+                  <button class="room" [class.occupied]="r?.online && r?.occupied" [class.back]="id>5"
+                    [disabled]="!r || r.id!==id" [class.offline]="!r?.online"
+                    [attr.aria-label]="'Salle '+num(id)+(!r?.online?' hors ligne':r?.occupied?' occupée':' libre')"
+                    [title]="'Salle '+num(id)+(r?.online?' · '+fmt(r.temperature)+' °C':' · Hors ligne')" (click)="open(id)">
+                    <span>{{num(id)}}</span>
+                    @if(r?.online && r?.occupied){<lucide-icon name="users" [size]="16"/>}
+                    <i class="door"></i>
+                  </button>
+                }
+              </div>
+            </div>
+          </section>
+        }
+      </div>
+    }
+    @if(page()==='accueil' || page()==='salles'){
+      <section class="card table-card">
+        <div class="section-head">
+          <h2>État des salles <span class="count">{{filtered().length}}</span></h2>
+          <div class="filters">
+            @if(page()==='salles') {
+              <label class="search"><lucide-icon name="search" [size]="16"/>
+                <input type="search" placeholder="Rechercher une salle" aria-label="Rechercher une salle" [value]="search()" (input)="search.set($any($event.target).value)"/>
+              </label>
+            }
+            <label class="select"><select aria-label="Filtrer les salles" [value]="filter()" (change)="filter.set($any($event.target).value)">
+              <option value="all">Toutes les salles</option><option value="occupied">Occupées</option><option value="free">Libres</option><option value="manual">Mode manuel</option><option value="offline">Hors ligne</option>
+            </select><lucide-icon name="chevron-down" [size]="15"/></label>
+          </div>
+        </div>
+        <div class="scroll">
+          <table class="rooms">
+            <thead><tr><th>Salle</th><th>Occupation</th><th>Température</th><th>Luminosité</th><th>Puissance</th><th>Éclairage</th><th>Climatisation</th><th>Mode</th><th></th></tr></thead>
+            <tbody>
+            @for(r of filtered();track r.id) {
+              <tr (click)="open(r.id)">
+                <td><button class="name" [attr.aria-label]="'Gérer la salle '+num(r.id)"><lucide-icon name="door-open" [size]="17"/>Salle {{num(r.id)}}</button></td>
+                <td><span class="status" [class.busy]="r.online && r.occupied"><i></i>{{!r.online?'Hors ligne':r.occupied?'Occupée':'Libre'}}</span></td>
+                <td>{{r.online?fmt(r.temperature)+' °C':'—'}}</td>
+                <td>{{r.online?fmt(r.lux,0)+' lx':'—'}}</td>
+                <td class="power">{{r.online?fmt(r.powerW,0)+' W':'—'}}</td>
+                <td><span class="device" [class.lit]="r.online && r.light"><lucide-icon name="lightbulb" [size]="16"/>{{!r.online?'—':r.light?'Allumé':'Éteint'}}</span></td>
+                <td><span class="device" [class.cool]="r.online && r.ac"><lucide-icon name="snowflake" [size]="16"/>{{!r.online?'—':r.deferred?'Différée':r.ac?'Active':'Arrêtée'}}</span></td>
+                <td><span class="mode" [class.manual]="r.mode==='MANUAL'">{{r.mode==='AUTO'?'Auto':'Manuel'}}</span></td>
+                <td><lucide-icon name="chevron-right" [size]="16"/></td>
+              </tr>
+            } @empty {<tr><td colspan="9" class="empty">Aucune salle ne correspond à ce filtre.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    @if(page()==='historique'){
+      <section class="card table-card">
+        <div class="section-head"><h2>Relevés <span class="count">{{history().length}}</span></h2><span class="muted">Moyennes par intervalle</span></div>
+        <div class="scroll"><table class="records">
+          <thead><tr><th>Date</th><th>Puissance</th><th>Occupation</th><th>Température</th><th>Luminosité</th><th>Source</th></tr></thead>
+          <tbody>
+            @for(p of recent();track p.at) {
+              <tr><td>{{date(p.at)}} · {{time(p.at,true)}}</td><td class="power">{{fmt(p.powerW/1000,2)}} kW</td>
+                <td>{{p.occupied}} / {{roomId()?1:10}}</td><td>{{fmt(p.temperature)}} °C</td><td>{{fmt(p.lux,0)}} lx</td>
+                <td>{{isSeed(p.at,d.seededUntil)?'Historique initial':'Capteurs simulés'}}</td>
+              </tr>
+            } @empty {<tr><td colspan="6" class="empty">Aucun relevé sur cette période.</td></tr>}
+          </tbody>
+        </table></div>
+        @if(history().length>12){
+          <div class="pager">
+            <button class="btn" [disabled]="!offset()" (click)="offset.set(offset()-12)" aria-label="Relevés plus récents"><lucide-icon name="chevron-left" [size]="16"/></button>
+            {{offset()+1}} – {{offset()+recent().length}} sur {{history().length}}
+            <button class="btn" [disabled]="offset()+12>=history().length" (click)="offset.set(offset()+12)" aria-label="Relevés plus anciens"><lucide-icon name="chevron-right" [size]="16"/></button>
+          </div>
+        }
+      </section>
+    }
+
+    @if(page()==='reglages'){
+      <div class="settings-grid">
+        <form class="card settings" (submit)="save($event)">
+          <h2>Règles du bâtiment</h2>
+          <p>Ces seuils s’appliquent aux salles en mode automatique.</p>
+          @for(rule of limits;track rule.key){
+            <div class="setting">
+              <lucide-icon [name]="rule.icon" [size]="20"/>
+              <label [for]="rule.key"><b>{{rule.label}}</b><span>{{rule.text}}</span></label>
+              <div>
+                <div class="input"><input required [id]="rule.key" type="number" step="1" [min]="rule.min" [max]="rule.max"
+                  [value]="settings()?.[rule.key]" (input)="edit(rule.key,$any($event.target).valueAsNumber)">{{rule.unit}}</div>
+                <small>{{rule.min}} à {{rule.max}} {{rule.unit}}</small>
+              </div>
+            </div>
+          }
+          @if(error()){<p class="warning" role="alert">{{error()}}</p>}
+          <div class="save">
+            <button type="button" class="btn" (click)="settings.set(d.settings)">Annuler</button>
+            <button type="submit" class="btn primary" [disabled]="!valid() || disconnected() || saving()">Enregistrer</button>
+          </div>
+        </form>
+        <aside class="card model">
+          <div class="tile violet"><lucide-icon name="chart-no-axes-combined" [size]="22"/></div>
+          <h2>Prévision à 1 h</h2>
+          <p>Le modèle Random Forest estime la puissance moyenne de la prochaine heure à partir des capteurs, des horaires et des mesures passées.</p>
+          @if(d.forecast;as f) {
+            <dl><dt>Prévision</dt><dd>{{fmt(f.powerW/1000,2)}} kW</dd>
+              <dt>Erreur absolue moyenne</dt><dd>{{fmt(f.maeW,0)}} W</dd>
+              <dt>Exemples d’entraînement</dt><dd>{{fmt(f.trainingRows,0)}}</dd>
+              <dt>Calcul</dt><dd>{{time(f.at,true)}}</dd></dl>
+            <p>Erreur mesurée sur les 20 % les plus récents des exemples disponibles, avant réentraînement sur toute la période.</p>
+          } @else {<p>Prévision indisponible. Vérifiez le service de prédiction et la présence d’au moins 48 heures de données.</p>}
+        </aside>
+      </div>
+    }
+    <footer>
+      <span><lucide-icon name="activity" [size]="15"/>Simulation IoT · {{online().length}} / 10 salles connectées</span>
+      @if(seeded() && d.seededUntil) {<span>Historique simulé jusqu’au {{date(d.seededUntil)}} à {{time(d.seededUntil)}}.</span>}
+    </footer>
+  }
+</main>
+
+<dialog #panel (click)="($event.target===panel) && panel.close()" (close)="selection.set(0); error.set('')" aria-labelledby="roomTitle">
+  @if(selected();as r) {
+    <section class="drawer">
+      <div class="section-head"><h2 id="roomTitle">Salle {{num(r.id)}}</h2>
+        <button class="btn" (click)="panel.close()" aria-label="Fermer"><lucide-icon name="x" [size]="19"/></button>
+      </div>
+      <span class="status" [class.busy]="r.online && r.occupied"><i></i>{{!r.online?'Hors ligne':r.occupied?'Occupée':'Libre'}}</span>
+      <div class="readings">
+        <span>Température<b>{{r.online?fmt(r.temperature)+' °C':'—'}}</b></span>
+        <span>Luminosité<b>{{r.online?fmt(r.lux,0)+' lx':'—'}}</b></span>
+        <span>Puissance<b>{{r.online?fmt(r.powerW,0)+' W':'—'}}</b></span>
+      </div>
+      <h3>Mode de commande</h3>
+      <div class="segments">
+        @for(mode of ['AUTO','MANUAL'];track mode){
+          <button [attr.aria-pressed]="mode===r.mode" [disabled]="!r.online || disconnected() || saving() || mode===r.mode" (click)="command(r,mode==='AUTO'?'AUTO':'MANUAL')">
+            {{mode==='AUTO'?'Automatique':'Manuel'}}
+          </button>
+        }
+      </div>
+      <p>{{r.mode==='AUTO'?'Actionner un interrupteur passe la salle en mode manuel et suspend les automatismes.':'Les deux équipements conservent vos consignes jusqu’au retour au mode automatique.'}}</p>
+      @for(device of ['light','ac'];track device) {
+        @let state = device==='light'?r.light:r.ac;
+        @let title = device==='light'?'Éclairage':'Climatisation';
+        <div class="switch-row">
+          <lucide-icon [name]="device==='light'?'lightbulb':'snowflake'" [size]="19"/>{{title}}
+          <button role="switch" [attr.aria-label]="title" [attr.aria-checked]="state" [disabled]="!r.online || disconnected() || saving()"
+            (click)="command(r,'MANUAL',device==='light'?'light':'ac')"><i></i></button>
+        </div>
+      }
+      @if(r.deferred){<p>Climatisation différée pour limiter le pic de puissance prévu.</p>}
+      @if(error()){<div role="alert" class="warning">{{error()}}</div>}
+      <div role="status" class="confirmation">{{feedback()}}</div>
+    </section>
+  }
+</dialog>
+@if(feedback() && !selection()){<div class="toast" role="status"><lucide-icon name="check" [size]="17"/>{{feedback()}}</div>}

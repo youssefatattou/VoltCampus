@@ -1,0 +1,12 @@
+.env
+*.log
+**/target/
+**/__pycache__/
+**/.pytest_cache/
+**/.venv/
+**/.angular/
+**/node_modules/
+**/dist/
+.idea/
+.vscode/
+.DS_Store

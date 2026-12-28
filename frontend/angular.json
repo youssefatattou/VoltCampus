@@ -1,0 +1,33 @@
+{
+  "$schema":"./node_modules/@angular/cli/lib/config/schema.json",
+  "version":1,
+  "cli":{"analytics":false},
+  "projects":{
+    "campus":{
+      "projectType":"application",
+      "root":"",
+      "sourceRoot":"src",
+      "architect":{
+        "build":{
+          "builder":"@angular/build:application",
+          "options":{
+            "outputPath":"dist/campus",
+            "browser":"src/main.ts",
+            "index":"src/index.html",
+            "tsConfig":"tsconfig.json",
+            "styles":["@fontsource-variable/inter/index.css","src/styles.css"],
+            "assets":[{"glob":"*.svg","input":"src","output":"/"}],
+            "outputHashing":"all"
+          },
+          "configurations":{
+            "development":{"optimization":false,"sourceMap":true,"outputHashing":"none"}
+          }
+        },
+        "serve":{
+          "builder":"@angular/build:dev-server",
+          "options":{"buildTarget":"campus:build:development"}
+        }
+      }
+    }
+  }
+}

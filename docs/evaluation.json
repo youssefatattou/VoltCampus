@@ -1,0 +1,10 @@
+{
+  "creneaux": 4032,
+  "exemples": 4020,
+  "apprentissage": 3204,
+  "exclus": 12,
+  "validation": 804,
+  "mae_persistance_w": 998.66,
+  "mae_foret_w": 608.4,
+  "reduction_erreur_pct": 39.08
+}
